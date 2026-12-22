@@ -1,3 +1,6 @@
+require("dotenv").config();
+if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is required");
+process.env.JWT_EXPIRES_TIME ||= "7d";
 const app = require("./app");
 // const dotenv = require('dotenv')
 //for database
@@ -21,6 +24,7 @@ if (process.env.NODE_ENV !== "production")
 
 //Connecting Database
 connectDatabase();
+require("./tenant/inventoryTenant")().catch((e) => { console.log("Tenant sync:", e.message); process.exit(1); });
 let servers = http.Server(app);
 
 // app.get('/', (req, res) => {

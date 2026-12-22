@@ -1,0 +1,319 @@
+diff --git a/.dockerignore b/.dockerignore
+new file mode 100644
+index 0000000..2376a42
+--- /dev/null
++++ b/.dockerignore
+@@ -0,0 +1,8 @@
++**/node_modules
++**/.env
++**/.env.*
++**/config.env
++.git
++organization_Inventory_backend/uploads
++organization_inventory_dashboard/build
++organization_inventory_dashboard/_old_build
+diff --git a/Dockerfile b/Dockerfile
+new file mode 100644
+index 0000000..05b3a76
+--- /dev/null
++++ b/Dockerfile
+@@ -0,0 +1,21 @@
++FROM node:22-alpine AS web
++WORKDIR /web
++COPY organization_inventory_dashboard/package.json ./
++RUN npm install --legacy-peer-deps
++COPY organization_inventory_dashboard .
++RUN echo '{"API_URL":"/api/v1"}' > public/config.json \
++ && VITE_API_BASE_URL=/api/v1 npx vite build --base=/ --outDir dist
++
++FROM node:22-alpine
++WORKDIR /app
++COPY organization_Inventory_backend/package*.json ./
++RUN npm ci --omit=dev
++COPY organization_Inventory_backend .
++COPY --from=web /web/dist ./public
++RUN rm -rf admin && mkdir -p uploads/csv uploads/email uploads/logos uploads/organisation uploads/user-image \
++ && chown -R node:node /app
++ENV PORT=5000
++LABEL tenant.data-dir=/app/uploads
++USER node
++EXPOSE 5000
++CMD ["node", "server.js"]
+diff --git a/organization_Inventory_backend/app.js b/organization_Inventory_backend/app.js
+index 58c57b4..31af13d 100644
+--- a/organization_Inventory_backend/app.js
++++ b/organization_Inventory_backend/app.js
+@@ -3,8 +3,9 @@ const cookieParser = require("cookie-parser");
+ const app = express();
+ const cors = require("cors");
+ 
+-const serveIndex = require('serve-index');
+ const path = require('path');
++const { requireLogin } = require("./tenant/gate");
++const { oneSeat } = require("./tenant/seats");
+ const fs = require('fs');
+ 
+ app.use(
+@@ -24,6 +25,10 @@ app.use(express.urlencoded({ extended: true }));
+ app.use(express.json());
+ 
+ app.use(cookieParser());
++app.get('/api/health', (req, res) => res.json({ ok: true }));
++// Every other API and uploaded file needs a login
++app.use(requireLogin);
++app.post(['/api/v1/users/create', '/api/v1/admin/register_manager'], oneSeat);
+ //Import all routes
+ const auth = require("./routes/auth");
+ const home = require("./routes/home");
+@@ -56,28 +61,6 @@ if (process.env.NODE_ENV !== "production")
+   require("dotenv").config({ path: "backend/config/config.env" });
+ 
+ 
+-// =================== FILE BROWSER SETUP ===================
+-const directoryPath = path.join(__dirname, 'uploads');
+-
+-// Secure file browser middleware
+-const fileBrowserMiddleware = [
+-  // Authentication check - modify as needed
+-  (req, res, next) => {
+-    // Add your authentication logic here
+-    // Example: if (!req.user) return res.status(403).send('Forbidden');
+-    next();
+-  },
+-  express.static(directoryPath),
+-  serveIndex(directoryPath, {
+-    icons: true,
+-    view: 'details',
+-    filter: (filename) => {
+-      // Exclude hidden files and sensitive files
+-      return !filename.startsWith('.') && !filename.match(/^(config|secret)/i);
+-    }
+-  })
+-];
+-
+ app.use("/api/v1", auth);
+ app.use("/api/v1", home);
+ app.use("/api/v1", upload);
+@@ -111,7 +94,6 @@ app.use('/api/v1/production', productionRoutes);
+ app.use('/api/organizations', organizationRoutes);
+ 
+ 
+-app.use('/file-browser', ...fileBrowserMiddleware);
+ 
+ // Serve static files from the uploads directory
+ // app.use('/uploads', express.static(path.join(__basedir, '/uploads')));
+@@ -131,22 +113,10 @@ app.use(function (req, res, next) {
+   res.setHeader( "Access-Control-Allow-Methods", "PUT, POST, GET, DELETE, PATCH, OPTIONS" );
+   next();
+ });
+-__dirname = path.resolve();
+-if (process.env.NODE_ENV == "production") {
+-  app.use(express.static(path.join(__dirname, "user/out")));
+-  app.use(express.static(path.join(__dirname, "admin/build")));
+-
+-  // // ...
+-  // Right before your app.listen(), add this:
+-  app.get("/admin", (req, res) => {
+-    res.sendFile(path.resolve(__dirname, "admin", "admin", "index.html"));
+-  });
+-  // // ...
+-  // // Right before your app.listen(), add this:
+-  // app.get("*", (req, res) => {
+-  //   res.sendFile(path.resolve(__dirname, "user", "out", "index.html"));
+-  // });
+-
+-  
+-}
++// The built dashboard (see Dockerfile)
++const webRoot = path.join(__dirname, "public");
++app.use(express.static(webRoot));
++app.get(/^(?!\/(api|uploads)(\/|$)).*/, (req, res, next) =>
++  res.sendFile(path.join(webRoot, "index.html"), (err) => err && next()));
++
+ module.exports = app;
+diff --git a/organization_Inventory_backend/config/database.js b/organization_Inventory_backend/config/database.js
+index 8d238ca..a936242 100644
+--- a/organization_Inventory_backend/config/database.js
++++ b/organization_Inventory_backend/config/database.js
+@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
+ //Database Connection
+ 
+ const connectDatabase = () => {
+-    mongoose.connect(process.env.NEW_DB_LOCAL_URI, {
++    mongoose.connect(process.env.MONGO_URI || process.env.NEW_DB_LOCAL_URI, {
+         
+         //For avoid Warnings
+         useNewUrlParser: true,
+diff --git a/organization_Inventory_backend/controllers/authControllers.js b/organization_Inventory_backend/controllers/authControllers.js
+index 23d85b6..d07f794 100644
+--- a/organization_Inventory_backend/controllers/authControllers.js
++++ b/organization_Inventory_backend/controllers/authControllers.js
+@@ -678,7 +678,11 @@ exports.deleteUser = catchAsyncErrors(async (req, res, next) => {
+ //Update User ===> /api/v1/user
+ exports.updateUserProfile = catchAsyncErrors(async (req, res, next) => {
+   // let { url } = await cloudinary(req.body.Profilepic);
+-  const newUserData = req.body;
++  // only these fields: a user must not be able to change their own role
++  const newUserData = {};
++  for (const key of ['name', 'lastName', 'phoneNo']) {
++    if (typeof req.body[key] === 'string') newUserData[key] = req.body[key];
++  }
+   const user = await User.findByIdAndUpdate(req.user.id, newUserData, {
+     new: true,
+     runValidators: true,
+diff --git a/organization_Inventory_backend/server.js b/organization_Inventory_backend/server.js
+index 505c395..b856bd6 100644
+--- a/organization_Inventory_backend/server.js
++++ b/organization_Inventory_backend/server.js
+@@ -1,3 +1,6 @@
++require("dotenv").config();
++if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is required");
++process.env.JWT_EXPIRES_TIME ||= "7d";
+ const app = require("./app");
+ // const dotenv = require('dotenv')
+ //for database
+@@ -21,6 +24,7 @@ if (process.env.NODE_ENV !== "production")
+ 
+ //Connecting Database
+ connectDatabase();
++require("./tenant/inventoryTenant")().catch((e) => { console.log("Tenant sync:", e.message); process.exit(1); });
+ let servers = http.Server(app);
+ 
+ // app.get('/', (req, res) => {
+diff --git a/organization_Inventory_backend/tenant/gate.js b/organization_Inventory_backend/tenant/gate.js
+new file mode 100644
+index 0000000..7b8ce77
+--- /dev/null
++++ b/organization_Inventory_backend/tenant/gate.js
+@@ -0,0 +1,31 @@
++const jwt = require('jsonwebtoken');
++const User = require('../models/user');
++
++const PUBLIC = ['/api/v1/login', '/api/v1/logout', '/api/v1/password/forgot', '/api/v1/password/reset'];
++// Not used in an organisation app: open sign-up, guest access, and
++// organisation management (the management panel does that now)
++const CLOSED = ['/api/v1/guestlogin', '/api/v1/google-login', '/api/v1/user/register', '/api/v1/user/verifyemail',
++  '/api/v1/confirmation', '/api/organizations'];
++const ADMIN_ONLY = ['/api/v1/users', '/api/v1/admin'];
++
++const under = (path, list) => list.some((p) => path === p || path.startsWith(p + '/'));
++
++exports.requireLogin = async (req, res, next) => {
++  // Express routes ignore letter case and a trailing slash, so compare the same way
++  const path = req.path.toLowerCase().replace(/\/+$/, '');
++  if (!under(path, ['/api', '/uploads'])) return next();
++  if (under(path, CLOSED)) return res.status(404).json({ success: false, message: 'Not available' });
++  if (under(path, PUBLIC)) return next();
++  try {
++    // the login cookie is sent automatically by the dashboard
++    const { id } = jwt.verify(req.headers.token || req.cookies.token, process.env.JWT_SECRET);
++    req.user = await User.findById(id);
++    if (!req.user) throw new Error('No such user');
++  } catch {
++    return res.status(401).json({ success: false, error: { message: 'Please login into your account' } });
++  }
++  if (under(path, ADMIN_ONLY) && req.user.role !== 'admin') {
++    return res.status(403).json({ success: false, error: { message: 'Admins only' } });
++  }
++  next();
++};
+diff --git a/organization_Inventory_backend/tenant/inventoryTenant.js b/organization_Inventory_backend/tenant/inventoryTenant.js
+new file mode 100644
+index 0000000..492a637
+--- /dev/null
++++ b/organization_Inventory_backend/tenant/inventoryTenant.js
+@@ -0,0 +1,19 @@
++const User = require('../models/user');
++const { startTenantSync } = require('./tenant');
++
++async function createOrUpdate(admin, passwordChanged) {
++  const email = admin.email.toLowerCase();
++  // written on the collection so the already hashed password is not hashed again
++  await User.collection.updateOne(
++    { email },
++    { $setOnInsert: { name: admin.name, password: admin.passwordHash, role: 'admin', isVerified: true,
++      verifiedByAdmin: 1, type: 'email', profilePic: '', fcm: [], createdAt: new Date() } },
++    { upsert: true },
++  );
++  if (passwordChanged) await User.collection.updateOne({ email }, { $set: { password: admin.passwordHash } });
++}
++
++module.exports = async () => {
++  await User.init();
++  await startTenantSync(createOrUpdate);
++};
+diff --git a/organization_Inventory_backend/tenant/seats.js b/organization_Inventory_backend/tenant/seats.js
+new file mode 100644
+index 0000000..250da15
+--- /dev/null
++++ b/organization_Inventory_backend/tenant/seats.js
+@@ -0,0 +1,4 @@
++const User = require('../models/user');
++const { seatLimit } = require('./tenant');
++
++exports.oneSeat = seatLimit(() => User.collection.countDocuments({}));
+diff --git a/organization_Inventory_backend/tenant/tenant.js b/organization_Inventory_backend/tenant/tenant.js
+new file mode 100644
+index 0000000..76532a3
+--- /dev/null
++++ b/organization_Inventory_backend/tenant/tenant.js
+@@ -0,0 +1,44 @@
++// Connects this app to the Organisation Management panel, which writes the
++// "tenant_settings" collection in this organisation's database.
++const mongoose = require('mongoose');
++
++const collection = () => mongoose.connection.db.collection('tenant_settings');
++const settings = () => collection().findOne({ _id: 'global' });
++
++// createOrUpdate(admin, passwordChanged, settings) is specific to each app
++async function syncOnce(createOrUpdate) {
++  const [global, admin, applied] = await Promise.all(
++    ['global', 'admin', 'applied'].map((id) => collection().findOne({ _id: id })));
++  if (!global || !admin) return; // running without the management panel
++  const passwordChanged = Boolean(applied) && applied.passwordHash !== admin.passwordHash;
++  await createOrUpdate(admin, passwordChanged, global);
++  await collection().updateOne({ _id: 'applied' }, { $set: { passwordHash: admin.passwordHash } }, { upsert: true });
++}
++
++async function startTenantSync(createOrUpdate) {
++  await mongoose.connection.asPromise();
++  await syncOnce(createOrUpdate);
++  setInterval(() => syncOnce(createOrUpdate).catch((e) => console.error('Tenant sync failed:', e.message)), 30000).unref();
++}
++
++// Stops more users being added than the panel allows. One request at a time,
++// so two requests cannot both take the last place.
++let queue = Promise.resolve();
++const seatLimit = (countUsers, needed = () => 1) => async (req, res, next) => {
++  const previous = queue;
++  let release;
++  queue = new Promise((resolve) => { release = resolve; });
++  await previous;
++  if (res.destroyed) return release();
++  res.once('close', release);
++  try {
++    const s = await settings();
++    const extra = needed(req);
++    if (extra && s?.maxUsers && (await countUsers()) + extra > s.maxUsers) {
++      return res.status(403).json({ status: 'error', success: false, message: `User limit of ${s.maxUsers} reached` });
++    }
++    next();
++  } catch (error) { next(error); }
++};
++
++module.exports = { startTenantSync, seatLimit };
+diff --git a/organization_Inventory_backend/utilis/jwtToken.js b/organization_Inventory_backend/utilis/jwtToken.js
+index 4c49017..1827f1c 100644
+--- a/organization_Inventory_backend/utilis/jwtToken.js
++++ b/organization_Inventory_backend/utilis/jwtToken.js
+@@ -19,8 +19,8 @@ const sendToken = (user, statusCode, res) => {
+   const options = {
+     expires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+     httpOnly: true,       // Restrict access to HTTP(S) requests
+-    secure: process.env.NODE_ENV === "production", // Secure cookie for production
+-    sameSite: 'Lax',      // Prevent CSRF attacks
++    secure: process.env.COOKIE_SECURE === "true", // Secure cookie for production
++    sameSite: 'strict',      // Prevent CSRF attacks
+   };
+ 
+   // console.log("token1",token);

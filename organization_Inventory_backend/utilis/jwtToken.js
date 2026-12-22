@@ -19,8 +19,8 @@ const sendToken = (user, statusCode, res) => {
   const options = {
     expires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
     httpOnly: true,       // Restrict access to HTTP(S) requests
-    secure: process.env.NODE_ENV === "production", // Secure cookie for production
-    sameSite: 'Lax',      // Prevent CSRF attacks
+    secure: process.env.COOKIE_SECURE === "true", // Secure cookie for production
+    sameSite: 'strict',      // Prevent CSRF attacks
   };
 
   // console.log("token1",token);

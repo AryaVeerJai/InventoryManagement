@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 //Database Connection
 
 const connectDatabase = () => {
-    mongoose.connect(process.env.NEW_DB_LOCAL_URI, {
+    mongoose.connect(process.env.MONGO_URI || process.env.NEW_DB_LOCAL_URI, {
         
         //For avoid Warnings
         useNewUrlParser: true,

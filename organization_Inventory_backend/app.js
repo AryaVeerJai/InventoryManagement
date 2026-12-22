@@ -3,8 +3,9 @@ const cookieParser = require("cookie-parser");
 const app = express();
 const cors = require("cors");
 
-const serveIndex = require('serve-index');
 const path = require('path');
+const { requireLogin } = require("./tenant/gate");
+const { oneSeat } = require("./tenant/seats");
 const fs = require('fs');
 
 app.use(
@@ -24,6 +25,10 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
 app.use(cookieParser());
+app.get('/api/health', (req, res) => res.json({ ok: true }));
+// Every other API and uploaded file needs a login
+app.use(requireLogin);
+app.post(['/api/v1/users/create', '/api/v1/admin/register_manager'], oneSeat);
 //Import all routes
 const auth = require("./routes/auth");
 const home = require("./routes/home");
@@ -55,28 +60,6 @@ const enquiryRoutes = require("./routes/enquiryRoutes");
 if (process.env.NODE_ENV !== "production")
   require("dotenv").config({ path: "backend/config/config.env" });
 
-
-// =================== FILE BROWSER SETUP ===================
-const directoryPath = path.join(__dirname, 'uploads');
-
-// Secure file browser middleware
-const fileBrowserMiddleware = [
-  // Authentication check - modify as needed
-  (req, res, next) => {
-    // Add your authentication logic here
-    // Example: if (!req.user) return res.status(403).send('Forbidden');
-    next();
-  },
-  express.static(directoryPath),
-  serveIndex(directoryPath, {
-    icons: true,
-    view: 'details',
-    filter: (filename) => {
-      // Exclude hidden files and sensitive files
-      return !filename.startsWith('.') && !filename.match(/^(config|secret)/i);
-    }
-  })
-];
 
 app.use("/api/v1", auth);
 app.use("/api/v1", home);
@@ -111,7 +94,6 @@ app.use('/api/v1/production', productionRoutes);
 app.use('/api/organizations', organizationRoutes);
 
 
-app.use('/file-browser', ...fileBrowserMiddleware);
 
 // Serve static files from the uploads directory
 // app.use('/uploads', express.static(path.join(__basedir, '/uploads')));
@@ -131,22 +113,10 @@ app.use(function (req, res, next) {
   res.setHeader( "Access-Control-Allow-Methods", "PUT, POST, GET, DELETE, PATCH, OPTIONS" );
   next();
 });
-__dirname = path.resolve();
-if (process.env.NODE_ENV == "production") {
-  app.use(express.static(path.join(__dirname, "user/out")));
-  app.use(express.static(path.join(__dirname, "admin/build")));
+// The built dashboard (see Dockerfile)
+const webRoot = path.join(__dirname, "public");
+app.use(express.static(webRoot));
+app.get(/^(?!\/(api|uploads)(\/|$)).*/, (req, res, next) =>
+  res.sendFile(path.join(webRoot, "index.html"), (err) => err && next()));
 
-  // // ...
-  // Right before your app.listen(), add this:
-  app.get("/admin", (req, res) => {
-    res.sendFile(path.resolve(__dirname, "admin", "admin", "index.html"));
-  });
-  // // ...
-  // // Right before your app.listen(), add this:
-  // app.get("*", (req, res) => {
-  //   res.sendFile(path.resolve(__dirname, "user", "out", "index.html"));
-  // });
-
-  
-}
 module.exports = app;

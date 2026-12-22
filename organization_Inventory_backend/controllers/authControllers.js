@@ -678,7 +678,11 @@ exports.deleteUser = catchAsyncErrors(async (req, res, next) => {
 //Update User ===> /api/v1/user
 exports.updateUserProfile = catchAsyncErrors(async (req, res, next) => {
   // let { url } = await cloudinary(req.body.Profilepic);
-  const newUserData = req.body;
+  // only these fields: a user must not be able to change their own role
+  const newUserData = {};
+  for (const key of ['name', 'lastName', 'phoneNo']) {
+    if (typeof req.body[key] === 'string') newUserData[key] = req.body[key];
+  }
   const user = await User.findByIdAndUpdate(req.user.id, newUserData, {
     new: true,
     runValidators: true,
