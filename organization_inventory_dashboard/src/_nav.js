@@ -106,85 +106,85 @@ const _nav = [
   // },
 
 
-  // {
-  //   component: CNavTitle,
-  //   name: 'BOM & Stock',
-  //   accessRole: ["org-admin"]
-  // },
-  // {
-  //   component: CNavItem,
-  //   name: 'BOM',
-  //   to: '/bom-manage',
-  //   icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
-  //   badge: {
-  //     color: 'info',
-  //     // text: 'NEW',
-  //   },
-  //   accessRole: "org-admin"
-  // },
+  {
+    component: CNavTitle,
+    name: 'BOM & Stock',
+    accessRole: ["org-admin"]
+  },
+  {
+    component: CNavItem,
+    name: 'BOM',
+    to: '/bom-manage',
+    icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
+    badge: {
+      color: 'info',
+      // text: 'NEW',
+    },
+    accessRole: "org-admin"
+  },
 
-  // {
-  //   component: CNavItem,
-  //   name: 'Stock Manager',
-  //   to: '/stock-manager',
-  //   icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
-  //   badge: {
-  //     color: 'info',
-  //     // text: 'NEW',
-  //   },
-  //   accessRole: "org-admin"
-  // },
-  // {
-  //   component: CNavItem,
-  //   name: 'Stock',
-  //   to: '/stock-summary',
-  //   icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
-  //   badge: {
-  //     color: 'info',
-  //     // text: 'NEW',
-  //   },
-  //   accessRole: "org-admin"
-  // },
-  // {
-  //   component: CNavItem,
-  //   name: 'Inventory Batches',
-  //   to: '/inventory-batches',
-  //   icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
-  //   badge: {
-  //     color: 'info',
-  //     // text: 'NEW',
-  //   },
-  //   accessRole: "org-admin"
-  // },
+  {
+    component: CNavItem,
+    name: 'Stock Manager',
+    to: '/stock-manager',
+    icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
+    badge: {
+      color: 'info',
+      // text: 'NEW',
+    },
+    accessRole: "org-admin"
+  },
+  {
+    component: CNavItem,
+    name: 'Stock',
+    to: '/stock-summary',
+    icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
+    badge: {
+      color: 'info',
+      // text: 'NEW',
+    },
+    accessRole: "org-admin"
+  },
+  {
+    component: CNavItem,
+    name: 'Inventory Batches',
+    to: '/inventory-batches',
+    icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
+    badge: {
+      color: 'info',
+      // text: 'NEW',
+    },
+    accessRole: "org-admin"
+  },
 
 
-  // {
-  //   component: CNavTitle,
-  //   name: 'User',
-  //   accessRole: ["org-admin"]
-  // },
-  // {
-  //   component: CNavItem,
-  //   name: 'User',
-  //   to: '/org-user-manage',
-  //   icon: <CIcon icon={cilUser} customClassName="nav-icon" />,
-  //   badge: {
-  //     color: 'info',
-  //     // text: 'NEW',
-  //   },
-  //   accessRole: "org-admin"
-  // },
-  // {
-  //   component: CNavItem,
-  //   name: 'Add User',
-  //   to: '/org-user-register',
-  //   icon: <CIcon icon={cilUserPlus} customClassName="nav-icon" />,
-  //   badge: {
-  //     color: 'info',
-  //     // text: 'NEW',
-  //   },
-  //   accessRole: "org-admin"
-  // },
+  {
+    component: CNavTitle,
+    name: 'User',
+    accessRole: ["org-admin"]
+  },
+  {
+    component: CNavItem,
+    name: 'User',
+    to: '/org-user-manage',
+    icon: <CIcon icon={cilUser} customClassName="nav-icon" />,
+    badge: {
+      color: 'info',
+      // text: 'NEW',
+    },
+    accessRole: "org-admin"
+  },
+  {
+    component: CNavItem,
+    name: 'Add User',
+    to: '/org-user-register',
+    icon: <CIcon icon={cilUserPlus} customClassName="nav-icon" />,
+    badge: {
+      color: 'info',
+      // text: 'NEW',
+    },
+    accessRole: "org-admin"
+  },
 
   //   {
   //   component: CNavTitle,

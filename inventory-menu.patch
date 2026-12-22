@@ -1,0 +1,197 @@
+diff --git a/organization_Inventory_backend/tenant/gate.js b/organization_Inventory_backend/tenant/gate.js
+index bdcf09c..50eb235 100644
+--- a/organization_Inventory_backend/tenant/gate.js
++++ b/organization_Inventory_backend/tenant/gate.js
+@@ -25,7 +25,7 @@ exports.requireLogin = async (req, res, next) => {
+   } catch {
+     return res.status(401).json({ success: false, error: { message: 'Please login into your account' } });
+   }
+-  if (under(path, ADMIN_ONLY) && req.user.role !== 'admin') {
++  if (under(path, ADMIN_ONLY) && !['admin', 'org-admin'].includes(req.user.role)) {
+     return res.status(403).json({ success: false, error: { message: 'Admins only' } });
+   }
+   next();
+diff --git a/organization_Inventory_backend/tenant/inventoryTenant.js b/organization_Inventory_backend/tenant/inventoryTenant.js
+index 492a637..2c5b31d 100644
+--- a/organization_Inventory_backend/tenant/inventoryTenant.js
++++ b/organization_Inventory_backend/tenant/inventoryTenant.js
+@@ -6,10 +6,12 @@ async function createOrUpdate(admin, passwordChanged) {
+   // written on the collection so the already hashed password is not hashed again
+   await User.collection.updateOne(
+     { email },
+-    { $setOnInsert: { name: admin.name, password: admin.passwordHash, role: 'admin', isVerified: true,
++    { $setOnInsert: { name: admin.name, password: admin.passwordHash, role: 'org-admin', isVerified: true,
+       verifiedByAdmin: 1, type: 'email', profilePic: '', fcm: [], createdAt: new Date() } },
+     { upsert: true },
+   );
++  // organisations created earlier got the wrong role, which hid menu items
++  await User.collection.updateOne({ email, role: 'admin' }, { $set: { role: 'org-admin' } });
+   if (passwordChanged) await User.collection.updateOne({ email }, { $set: { password: admin.passwordHash } });
+ }
+ 
+diff --git a/organization_inventory_dashboard/src/_nav.js b/organization_inventory_dashboard/src/_nav.js
+index b2d91c5..dcb6de1 100644
+--- a/organization_inventory_dashboard/src/_nav.js
++++ b/organization_inventory_dashboard/src/_nav.js
+@@ -106,85 +106,85 @@ const _nav = [
+   // },
+ 
+ 
+-  // {
+-  //   component: CNavTitle,
+-  //   name: 'BOM & Stock',
+-  //   accessRole: ["org-admin"]
+-  // },
+-  // {
+-  //   component: CNavItem,
+-  //   name: 'BOM',
+-  //   to: '/bom-manage',
+-  //   icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
+-  //   badge: {
+-  //     color: 'info',
+-  //     // text: 'NEW',
+-  //   },
+-  //   accessRole: "org-admin"
+-  // },
++  {
++    component: CNavTitle,
++    name: 'BOM & Stock',
++    accessRole: ["org-admin"]
++  },
++  {
++    component: CNavItem,
++    name: 'BOM',
++    to: '/bom-manage',
++    icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
++    badge: {
++      color: 'info',
++      // text: 'NEW',
++    },
++    accessRole: "org-admin"
++  },
+ 
+-  // {
+-  //   component: CNavItem,
+-  //   name: 'Stock Manager',
+-  //   to: '/stock-manager',
+-  //   icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
+-  //   badge: {
+-  //     color: 'info',
+-  //     // text: 'NEW',
+-  //   },
+-  //   accessRole: "org-admin"
+-  // },
+-  // {
+-  //   component: CNavItem,
+-  //   name: 'Stock',
+-  //   to: '/stock-summary',
+-  //   icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
+-  //   badge: {
+-  //     color: 'info',
+-  //     // text: 'NEW',
+-  //   },
+-  //   accessRole: "org-admin"
+-  // },
+-  // {
+-  //   component: CNavItem,
+-  //   name: 'Inventory Batches',
+-  //   to: '/inventory-batches',
+-  //   icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
+-  //   badge: {
+-  //     color: 'info',
+-  //     // text: 'NEW',
+-  //   },
+-  //   accessRole: "org-admin"
+-  // },
++  {
++    component: CNavItem,
++    name: 'Stock Manager',
++    to: '/stock-manager',
++    icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
++    badge: {
++      color: 'info',
++      // text: 'NEW',
++    },
++    accessRole: "org-admin"
++  },
++  {
++    component: CNavItem,
++    name: 'Stock',
++    to: '/stock-summary',
++    icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
++    badge: {
++      color: 'info',
++      // text: 'NEW',
++    },
++    accessRole: "org-admin"
++  },
++  {
++    component: CNavItem,
++    name: 'Inventory Batches',
++    to: '/inventory-batches',
++    icon: <CIcon icon={cilNoteAdd} customClassName="nav-icon" />,
++    badge: {
++      color: 'info',
++      // text: 'NEW',
++    },
++    accessRole: "org-admin"
++  },
+ 
+ 
+-  // {
+-  //   component: CNavTitle,
+-  //   name: 'User',
+-  //   accessRole: ["org-admin"]
+-  // },
+-  // {
+-  //   component: CNavItem,
+-  //   name: 'User',
+-  //   to: '/org-user-manage',
+-  //   icon: <CIcon icon={cilUser} customClassName="nav-icon" />,
+-  //   badge: {
+-  //     color: 'info',
+-  //     // text: 'NEW',
+-  //   },
+-  //   accessRole: "org-admin"
+-  // },
+-  // {
+-  //   component: CNavItem,
+-  //   name: 'Add User',
+-  //   to: '/org-user-register',
+-  //   icon: <CIcon icon={cilUserPlus} customClassName="nav-icon" />,
+-  //   badge: {
+-  //     color: 'info',
+-  //     // text: 'NEW',
+-  //   },
+-  //   accessRole: "org-admin"
+-  // },
++  {
++    component: CNavTitle,
++    name: 'User',
++    accessRole: ["org-admin"]
++  },
++  {
++    component: CNavItem,
++    name: 'User',
++    to: '/org-user-manage',
++    icon: <CIcon icon={cilUser} customClassName="nav-icon" />,
++    badge: {
++      color: 'info',
++      // text: 'NEW',
++    },
++    accessRole: "org-admin"
++  },
++  {
++    component: CNavItem,
++    name: 'Add User',
++    to: '/org-user-register',
++    icon: <CIcon icon={cilUserPlus} customClassName="nav-icon" />,
++    badge: {
++      color: 'info',
++      // text: 'NEW',
++    },
++    accessRole: "org-admin"
++  },
+ 
+   //   {
+   //   component: CNavTitle,

@@ -25,7 +25,7 @@ exports.requireLogin = async (req, res, next) => {
   } catch {
     return res.status(401).json({ success: false, error: { message: 'Please login into your account' } });
   }
-  if (under(path, ADMIN_ONLY) && req.user.role !== 'admin') {
+  if (under(path, ADMIN_ONLY) && !['admin', 'org-admin'].includes(req.user.role)) {
     return res.status(403).json({ success: false, error: { message: 'Admins only' } });
   }
   next();
