@@ -45,8 +45,7 @@ const upload = multer({
 
 // Create a new User
 const createUser = async (req, res) => {
-  console.log('Request body:', req.body);
-  console.log('Request file:', req.file);
+    console.log('Request file:', req.file);
   
   try {
     const userData = {
@@ -54,7 +53,15 @@ const createUser = async (req, res) => {
       email: req.body.email,
       role: req.body.role,
       phoneNo: parseInt(req.body.phoneNo),
+      // so that the new user can log in
+      password: req.body.password,
+      isVerified: true,
+      verifiedByAdmin: 1,
     };
+
+    if (typeof userData.password !== 'string' || userData.password.length < 6) {
+      return res.status(400).json({ message: 'Password of at least 6 characters is required' });
+    }
 
     // Add profilePic path if file was uploaded
     if (req.file) {
@@ -63,14 +70,13 @@ const createUser = async (req, res) => {
       // OR if you want full path: userData.profilePic = req.file.path;
     }
 
-    console.log('User data to save:', userData);
 
     const newDynamicDoc = new User(userData);
     await newDynamicDoc.save();
     
     res.status(201).json({
       message: 'User created successfully',
-      data: newDynamicDoc,
+      data: { ...newDynamicDoc.toObject(), password: undefined },
     });
   } catch (error) {
     console.log('Error:', error.message);

@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/user');
+const { isBlocked } = require('./tenant');
 
 const PUBLIC = ['/api/v1/login', '/api/v1/logout', '/api/v1/password/forgot', '/api/v1/password/reset'];
 // Not used in an organisation app: open sign-up, guest access, and
@@ -20,7 +21,7 @@ exports.requireLogin = async (req, res, next) => {
     // the login cookie is sent automatically by the dashboard
     const { id } = jwt.verify(req.headers.token || req.cookies.token, process.env.JWT_SECRET);
     req.user = await User.findById(id);
-    if (!req.user) throw new Error('No such user');
+    if (!req.user || await isBlocked(id)) throw new Error('No access');
   } catch {
     return res.status(401).json({ success: false, error: { message: 'Please login into your account' } });
   }

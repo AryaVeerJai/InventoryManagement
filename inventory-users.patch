@@ -1,0 +1,189 @@
+diff --git a/organization_Inventory_backend/controllers/userController.js b/organization_Inventory_backend/controllers/userController.js
+index 2e5d15f..5223073 100644
+--- a/organization_Inventory_backend/controllers/userController.js
++++ b/organization_Inventory_backend/controllers/userController.js
+@@ -45,8 +45,7 @@ const upload = multer({
+ 
+ // Create a new User
+ const createUser = async (req, res) => {
+-  console.log('Request body:', req.body);
+-  console.log('Request file:', req.file);
++    console.log('Request file:', req.file);
+   
+   try {
+     const userData = {
+@@ -54,8 +53,16 @@ const createUser = async (req, res) => {
+       email: req.body.email,
+       role: req.body.role,
+       phoneNo: parseInt(req.body.phoneNo),
++      // so that the new user can log in
++      password: req.body.password,
++      isVerified: true,
++      verifiedByAdmin: 1,
+     };
+ 
++    if (typeof userData.password !== 'string' || userData.password.length < 6) {
++      return res.status(400).json({ message: 'Password of at least 6 characters is required' });
++    }
++
+     // Add profilePic path if file was uploaded
+     if (req.file) {
+       // Store relative path or just filename based on your needs
+@@ -63,14 +70,13 @@ const createUser = async (req, res) => {
+       // OR if you want full path: userData.profilePic = req.file.path;
+     }
+ 
+-    console.log('User data to save:', userData);
+ 
+     const newDynamicDoc = new User(userData);
+     await newDynamicDoc.save();
+     
+     res.status(201).json({
+       message: 'User created successfully',
+-      data: newDynamicDoc,
++      data: { ...newDynamicDoc.toObject(), password: undefined },
+     });
+   } catch (error) {
+     console.log('Error:', error.message);
+diff --git a/organization_Inventory_backend/models/user.js b/organization_Inventory_backend/models/user.js
+index e193a17..1d2043d 100644
+--- a/organization_Inventory_backend/models/user.js
++++ b/organization_Inventory_backend/models/user.js
+@@ -82,7 +82,7 @@ const userSchema = new mongoose.Schema({
+ userSchema.pre("save", async function (next) {
+   //Checking if password is modified or not
+   if (!this.isModified("password")) {
+-    next();
++    return next();
+   }
+   this.password = await bcrypt.hash(this.password, 10);
+ });
+diff --git a/organization_Inventory_backend/tenant/gate.js b/organization_Inventory_backend/tenant/gate.js
+index 7b8ce77..bdcf09c 100644
+--- a/organization_Inventory_backend/tenant/gate.js
++++ b/organization_Inventory_backend/tenant/gate.js
+@@ -1,5 +1,6 @@
+ const jwt = require('jsonwebtoken');
+ const User = require('../models/user');
++const { isBlocked } = require('./tenant');
+ 
+ const PUBLIC = ['/api/v1/login', '/api/v1/logout', '/api/v1/password/forgot', '/api/v1/password/reset'];
+ // Not used in an organisation app: open sign-up, guest access, and
+@@ -20,7 +21,7 @@ exports.requireLogin = async (req, res, next) => {
+     // the login cookie is sent automatically by the dashboard
+     const { id } = jwt.verify(req.headers.token || req.cookies.token, process.env.JWT_SECRET);
+     req.user = await User.findById(id);
+-    if (!req.user) throw new Error('No such user');
++    if (!req.user || await isBlocked(id)) throw new Error('No access');
+   } catch {
+     return res.status(401).json({ success: false, error: { message: 'Please login into your account' } });
+   }
+diff --git a/organization_Inventory_backend/tenant/seats.js b/organization_Inventory_backend/tenant/seats.js
+index 250da15..8c0f04d 100644
+--- a/organization_Inventory_backend/tenant/seats.js
++++ b/organization_Inventory_backend/tenant/seats.js
+@@ -1,4 +1,3 @@
+-const User = require('../models/user');
+ const { seatLimit } = require('./tenant');
+ 
+-exports.oneSeat = seatLimit(() => User.collection.countDocuments({}));
++exports.oneSeat = seatLimit();
+diff --git a/organization_Inventory_backend/tenant/tenant.js b/organization_Inventory_backend/tenant/tenant.js
+index 76532a3..afbfea4 100644
+--- a/organization_Inventory_backend/tenant/tenant.js
++++ b/organization_Inventory_backend/tenant/tenant.js
+@@ -5,6 +5,14 @@ const mongoose = require('mongoose');
+ const collection = () => mongoose.connection.db.collection('tenant_settings');
+ const settings = () => collection().findOne({ _id: 'global' });
+ 
++// The management panel deactivates users by listing them here
++const blocked = () => mongoose.connection.db.collection('tenant_blocked');
++const isBlocked = async (id) => Boolean(await blocked().findOne({ _id: String(id) }));
++// Users who take up a place: everyone who is not deactivated
++const activeUsers = async () => mongoose.connection.db.collection('users').countDocuments({
++  _id: { $nin: (await blocked().find().toArray()).map((b) => new mongoose.Types.ObjectId(b._id)) },
++});
++
+ // createOrUpdate(admin, passwordChanged, settings) is specific to each app
+ async function syncOnce(createOrUpdate) {
+   const [global, admin, applied] = await Promise.all(
+@@ -18,13 +26,14 @@ async function syncOnce(createOrUpdate) {
+ async function startTenantSync(createOrUpdate) {
+   await mongoose.connection.asPromise();
+   await syncOnce(createOrUpdate);
++  await collection().updateOne({ _id: 'app' }, { $set: { userControl: true } }, { upsert: true });
+   setInterval(() => syncOnce(createOrUpdate).catch((e) => console.error('Tenant sync failed:', e.message)), 30000).unref();
+ }
+ 
+ // Stops more users being added than the panel allows. One request at a time,
+ // so two requests cannot both take the last place.
+ let queue = Promise.resolve();
+-const seatLimit = (countUsers, needed = () => 1) => async (req, res, next) => {
++const seatLimit = (needed = () => 1) => async (req, res, next) => {
+   const previous = queue;
+   let release;
+   queue = new Promise((resolve) => { release = resolve; });
+@@ -34,11 +43,11 @@ const seatLimit = (countUsers, needed = () => 1) => async (req, res, next) => {
+   try {
+     const s = await settings();
+     const extra = needed(req);
+-    if (extra && s?.maxUsers && (await countUsers()) + extra > s.maxUsers) {
++    if (extra && s?.maxUsers && (await activeUsers()) + extra > s.maxUsers) {
+       return res.status(403).json({ status: 'error', success: false, message: `User limit of ${s.maxUsers} reached` });
+     }
+     next();
+   } catch (error) { next(error); }
+ };
+ 
+-module.exports = { startTenantSync, seatLimit };
++module.exports = { startTenantSync, seatLimit, isBlocked };
+diff --git a/organization_Inventory_backend/utilis/jwtToken.js b/organization_Inventory_backend/utilis/jwtToken.js
+index 1827f1c..5ff27fc 100644
+--- a/organization_Inventory_backend/utilis/jwtToken.js
++++ b/organization_Inventory_backend/utilis/jwtToken.js
+@@ -1,6 +1,13 @@
+ // Create,Send and Save the Token in Cookie
+ 
+-const sendToken = (user, statusCode, res) => {
++const { isBlocked } = require("../tenant/tenant");
++
++const sendToken = async (user, statusCode, res) => {
++  // deactivated in the management panel: no login
++  if (await isBlocked(user._id).catch(() => true)) {
++    const message = "Your account has been deactivated. Please contact administrator.";
++    return res.status(403).json({ success: false, message, error: { message } });
++  }
+   //Create JWT Token
+ 
+   const token = user.getJwtToken();
+@@ -32,7 +39,7 @@ const sendToken = (user, statusCode, res) => {
+     .json({
+       success: true,
+       message: "Login successfully",
+-      user: user,
++      user: { ...user.toObject(), password: undefined },
+       token:token
+     });
+ };
+diff --git a/organization_inventory_dashboard/src/views/orgUserManagement/RegisterOrgUser.js b/organization_inventory_dashboard/src/views/orgUserManagement/RegisterOrgUser.js
+index aff3119..c31c356 100644
+--- a/organization_inventory_dashboard/src/views/orgUserManagement/RegisterOrgUser.js
++++ b/organization_inventory_dashboard/src/views/orgUserManagement/RegisterOrgUser.js
+@@ -82,7 +82,7 @@ const RegisterOrgUser = () => {
+       showToast('User email is required', 'danger');
+       return false;
+     }
+-    if (!formData.password.trim()) {
++    if (!formData.password?.trim()) {
+       showToast('Password is required', 'danger');
+       return false;
+     }
+@@ -126,7 +126,7 @@ const RegisterOrgUser = () => {
+       // Append other form fields FIRST
+       formDataToSend.append('name', formData.name);
+       formDataToSend.append('email', formData.email);
+-      formDataToSend.append('email', formData.password);
++      formDataToSend.append('password', formData.password);
+       // formDataToSend.append('gst', formData.gst);
+       // formDataToSend.append('role', formData.category);
+       formDataToSend.append('role', formData.role);

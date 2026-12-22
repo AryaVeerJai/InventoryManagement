@@ -82,7 +82,7 @@ const RegisterOrgUser = () => {
       showToast('User email is required', 'danger');
       return false;
     }
-    if (!formData.password.trim()) {
+    if (!formData.password?.trim()) {
       showToast('Password is required', 'danger');
       return false;
     }
@@ -126,7 +126,7 @@ const RegisterOrgUser = () => {
       // Append other form fields FIRST
       formDataToSend.append('name', formData.name);
       formDataToSend.append('email', formData.email);
-      formDataToSend.append('email', formData.password);
+      formDataToSend.append('password', formData.password);
       // formDataToSend.append('gst', formData.gst);
       // formDataToSend.append('role', formData.category);
       formDataToSend.append('role', formData.role);

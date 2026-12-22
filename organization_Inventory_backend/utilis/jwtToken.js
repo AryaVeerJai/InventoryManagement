@@ -1,6 +1,13 @@
 // Create,Send and Save the Token in Cookie
 
-const sendToken = (user, statusCode, res) => {
+const { isBlocked } = require("../tenant/tenant");
+
+const sendToken = async (user, statusCode, res) => {
+  // deactivated in the management panel: no login
+  if (await isBlocked(user._id).catch(() => true)) {
+    const message = "Your account has been deactivated. Please contact administrator.";
+    return res.status(403).json({ success: false, message, error: { message } });
+  }
   //Create JWT Token
 
   const token = user.getJwtToken();
@@ -32,7 +39,7 @@ const sendToken = (user, statusCode, res) => {
     .json({
       success: true,
       message: "Login successfully",
-      user: user,
+      user: { ...user.toObject(), password: undefined },
       token:token
     });
 };
