@@ -1,0 +1,24 @@
+import React from 'react'
+import { CFooter } from '@coreui/react'
+
+const AppFooter = () => {
+  return (
+    <CFooter className="px-4 justify-content-sm-between justify-content-center gap-2">
+      <div>
+        <a href="https://www.wattnengineering.com/" target="_blank" rel="noopener noreferrer">
+          Wattn Engineering
+        </a>
+        <span className="ms-1">&copy; 2026.</span>
+      </div>
+      <div className="ms-md-auto ms-sm-0">
+        <span className="me-1">Powered by</span>
+        <a href="https://www.wattnengineering.com/" target="_blank" rel="noopener noreferrer">
+          {/* CoreUI React Admin &amp; Dashboard Template */}
+          Wattn Engineering
+        </a>
+      </div>
+    </CFooter>
+  )
+}
+
+export default React.memo(AppFooter)

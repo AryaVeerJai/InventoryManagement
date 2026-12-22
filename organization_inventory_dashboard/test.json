@@ -1,0 +1,26 @@
+[{
+  "name": "Jai Prakash",
+  "email": "jai@gmail.com",
+  "phoneNo": "9988776655",
+  "role": "org-admin",
+  "isVerified": true,
+  "type": "email",
+  "isVerifiedPhone": true,
+  "verifiedByAdmin": 1,
+  "password": "123456789"
+}
+,
+{
+  "field1": null,
+  "field2": null,
+  "field3": null,
+  "field4": null,
+  "field5": null,
+  "field6": null,
+  "field7": null,
+  "field8": null,
+  "field9": null,
+  "field10": null,
+  "customFields": {}
+}
+]
